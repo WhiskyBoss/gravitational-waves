@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重力波啁啾模擬器｜雙星併合波形與聲音</title>
+<style>
+:root{--bg:#070b18;--card:#111a30;--ink:#eef2ff;--mut:#a9b6d8;--acc:#7dd3fc;--acc2:#fbbf24;--line:#2a3a5f}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1d2f5e,var(--bg));color:var(--ink);line-height:1.6}
+main{max-width:1080px;margin:auto;padding:16px}h1{font-size:clamp(1.6rem,5vw,2.6rem);margin:.3em 0}h2{font-size:1.15rem;margin:.2em 0 .6em}
+.sub{color:var(--mut)}.card{background:rgba(17,26,48,.92);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+label{display:block;margin:12px 0 4px;font-weight:600}input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.val{color:var(--acc);font-variant-numeric:tabular-nums}button{background:#1e3a5f;color:var(--ink);border:1px solid var(--acc);border-radius:999px;padding:9px 15px;margin:4px 4px 4px 0;cursor:pointer;font-size:1rem}
+button:hover,button:focus{background:#28507f}button.primary{background:var(--acc);color:#06233a;font-weight:700}
+canvas{width:100%;height:auto;display:block;background:#050914;border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat{background:#0b1428;border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:1.15rem;color:var(--acc2);font-variant-numeric:tabular-nums}.stat span{color:var(--mut);font-size:.9rem}
+.note{border-left:4px solid var(--acc2);padding:8px 12px;background:#1c1a0d;border-radius:0 10px 10px 0}
+code{color:var(--acc)}footer{color:var(--mut);font-size:.9rem;padding:20px 4px 40px}
+</style>
+</head>
+<body>
+<main>
+<h1>🌌 重力波啁啾模擬器</h1>
+<p class="sub">雙黑洞／雙中子星旋近（inspiral）時，重力波頻率與振幅一起上升，形成「啁啾」（chirp）。調整兩個天體的質量與距離，即時計算啁啾質量、頻率演化、應變振幅，並合成可聆聽的聲音。</p>
+<p class="note"><strong>教學模型（近似）：</strong>本頁使用牛頓階（Newtonian／0PN）旋近公式，<em>不</em>包含併合（merger）、鈴振（ringdown）、自旋、潮汐形變與相對論修正；波形在 ISCO 頻率估計處截斷。所有數值皆為模型計算，<strong>不是觀測資料</strong>；聲音是經放大與時間拉伸的合成音，不是探測器錄音。</p>
+
+<section class="card">
+<h2>預設情境（近似參數，僅供教學）</h2>
+<button class="preset" data-m1="36" data-m2="29" data-d="400">GW150914 類雙黑洞 36+29 M☉</button>
+<button class="preset" data-m1="1.46" data-m2="1.27" data-d="40">GW170817 類雙中子星 1.46+1.27 M☉</button>
+<button class="preset" data-m1="10" data-m2="1.4" data-d="200">黑洞＋中子星 10+1.4 M☉</button>
+<button class="preset" data-m1="10" data-m2="10" data-d="100">等質量雙黑洞 10+10 M☉</button>
+</section>
+
+<div class="grid">
+<section class="card">
+<h2>參數控制</h2>
+<label for="m1">天體 1 質量 m₁：<span class="val" id="m1Val"></span></label>
+<input id="m1" type="range" min="1" max="100" step="0.1" value="36">
+<label for="m2">天體 2 質量 m₂：<span class="val" id="m2Val"></span></label>
+<input id="m2" type="range" min="1" max="100" step="0.1" value="29">
+<label for="dist">光度距離（對數）：<span class="val" id="distVal"></span></label>
+<input id="dist" type="range" min="0" max="3.3" step="0.01" value="2.602">
+<label for="playDur">播放時長（時間拉伸）：<span class="val" id="playDurVal"></span></label>
+<input id="playDur" type="range" min="1" max="10" step="0.5" value="4">
+<p><button id="playBtn" class="primary">▶ 播放合成啁啾聲</button>
+<button id="stopBtn">■ 停止</button></p>
+<p class="sub" id="audioStatus">聲音將把模型頻率直接映射為音高（雙中子星高頻段會被限制在可聽範圍內，屬近似處理），振幅依模型應變正規化放大。</p>
+</section>
+
+<section class="card">
+<h2>計算結果（模型估計）</h2>
+<div class="stats">
+<div class="stat"><span>啁啾質量 ℳ</span><b id="rChirp">–</b></div>
+<div class="stat"><span>總質量 M</span><b id="rTotal">–</b></div>
+<div class="stat"><span>質量比 q=m₂/m₁</span><b id="rQ">–</b></div>
+<div class="stat"><span>ISCO 重力波頻率估計</span><b id="rIsco">–</b></div>
+<div class="stat"><span>自 20 Hz 至併合時間</span><b id="rTau20">–</b></div>
+<div class="stat"><span>自 30 Hz 至併合時間</span><b id="rTau30">–</b></div>
+<div class="stat"><span>應變振幅 h（100 Hz，近似）</span><b id="rH100">–</b></div>
+<div class="stat"><span>頻率變化率 ḟ（100 Hz）</span><b id="rFdot">–</b></div>
+</div>
+<p class="sub">公式：ℳ=(m₁m₂)<sup>3/5</sup>/(m₁+m₂)<sup>1/5</sup>；f(τ)=π<sup>−1</sup>[5/(256τ)]<sup>3/8</sup>(Gℳ/c³)<sup>−5/8</sup>，τ 為距併合時間；h≈4(Gℳ)<sup>5/3</sup>(πf)<sup>2/3</sup>/(c⁴D)（方向平均量級估計，實際值依傾角與天線方向而異）；f<sub>ISCO</sub>=c³/(6<sup>3/2</sup>πGM)。</p>
+</section>
+
+<section class="card wide">
+<h2>應變波形 h(t)（正規化顯示；縱軸非絕對應變）</h2>
+<canvas id="wave" width="960" height="320" aria-label="重力波應變波形圖"></canvas>
+<p class="sub" id="waveNote"></p>
+</section>
+
+<section class="card wide">
+<h2>時頻圖（spectrogram 示意：頻率隨時間上升的軌跡）</h2>
+<canvas id="spec" width="960" height="340" aria-label="重力波時頻圖"></canvas>
+<p class="sub">顏色亮度依模型振幅正規化，僅為教學示意，不是探測器時頻資料。橫軸為距併合時間（秒，負值），縱軸為重力波頻率（Hz，對數）。</p>
+</section>
+
+<section class="card wide">
+<h2>怎麼讀這個啁啾？</h2>
+<ul>
+<li><strong>啁啾質量決定節奏：</strong>ℳ 越大，頻率上升越快（ḟ ∝ ℳ<sup>5/3</sup> f<sup>11/3</sup>），訊號在探測頻帶內停留越短——這正是量測 ℳ 的方法。</li>
+<li><strong>振幅決定距離：</strong>h ∝ ℳ<sup>5/3</sup> f<sup>2/3</sup>/D；由振幅反推距離是「標準汽笛」（standard siren）的基礎，但需校正傾角等簡併。</li>
+<li><strong>雙中子星更「長」：</strong>質量小，啁啾可持續數十秒至分鐘；大質量雙黑洞在 20 Hz 以上只剩不到一秒。</li>
+<li>真實分析使用完整波形模型（EOB／數值相對論校準）與匹配濾波，本頁的牛頓階公式在接近併合時誤差明顯增大。</li>
+</ul>
+</section>
+</div>
+<footer>
+<p>免責聲明：本網站為非營利教育用途的教學模型，所有波形、聲音與數值均為近似模擬，並非觀測資料，亦不構成任何專業建議。預設參數為公開事件的約略值，僅供示範。</p>
+</footer>
+</main>
+<script>
+"use strict";
+const G=6.67430e-11, C=299792458, MSUN=1.98847e30, MPC=3.0856775814913673e22;
+const state={m1:36,m2:29,distanceMpc:400,playDur:4,playing:false};
+let audioCtx=null,audioSrc=null;
+
+function chirpMass(m1,m2){ if(m1<=0||m2<=0)return 0; return Math.pow(m1*m2,3/5)/Math.pow(m1+m2,1/5); }
+function totalMass(m1,m2){return m1+m2;}
+function massRatio(m1,m2){return m1>0?Math.min(m1,m2)/Math.max(m1,m2):0;}
+function iscoFreq(m1,m2){ const M=(m1+m2)*MSUN; return M>0?Math.pow(C,3)/(Math.pow(6,1.5)*Math.PI*G*M):0; }
+// time remaining to merger (s) when GW frequency is f (Hz), Newtonian inspiral
+function tauFromFreq(mcSolar,f){ if(mcSolar<=0||f<=0)return Infinity;
+  return (5/256)*Math.pow(G*mcSolar*MSUN/Math.pow(C,3),-5/3)*Math.pow(Math.PI*f,-8/3); }
+// GW frequency (Hz) at tau seconds before merger
+function freqAtTau(mcSolar,tau){ if(mcSolar<=0||tau<=0)return Infinity;
+  return (1/Math.PI)*Math.pow(5/(256*tau),3/8)*Math.pow(G*mcSolar*MSUN/Math.pow(C,3),-5/8); }
+// df/dt (Hz/s) at frequency f
+function chirpRate(mcSolar,f){ if(mcSolar<=0||f<=0)return 0;
+  return (96/5)*Math.pow(Math.PI,8/3)*Math.pow(G*mcSolar*MSUN/Math.pow(C,3),5/3)*Math.pow(f,11/3); }
+// strain amplitude (dimensionless), orientation-averaged order-of-magnitude
+function strainAmp(mcSolar,f,distMpc){ if(mcSolar<=0||f<=0||distMpc<=0)return 0;
+  return 4*Math.pow(G*mcSolar*MSUN,5/3)*Math.pow(Math.PI*f,2/3)/(Math.pow(C,4)*distMpc*MPC); }
+// GW phase (rad) at tau seconds before merger: Phi = -2*(tau/(5*tau_c))^(5/8), tau_c=G*Mc/c^3
+function phaseAtTau(mcSolar,tau){ if(mcSolar<=0||tau<0)return 0;
+  const tc=G*mcSolar*MSUN/Math.pow(C,3); return -2*Math.pow(tau/(5*tc),5/8); }
+// normalised strain sample at tau: amplitude grows as f^(2/3); scaled so value at fEnd = envelope 1
+function strainSample(mcSolar,tau,fEnd){ const f=Math.min(freqAtTau(mcSolar,tau),fEnd);
+  const env=Math.pow(f/fEnd,2/3); return env*Math.cos(phaseAtTau(mcSolar,tau)); }
+// display window: seconds before merger shown (from 20 Hz, capped for readability)
+function displayWindow(m1,m2){ const mc=chirpMass(m1,m2);
+  const tau20=tauFromFreq(mc,20), tauIsco=tauFromFreq(mc,iscoFreq(m1,m2));
+  return Math.max(0.05,Math.min(tau20,12)-tauIsco); }
+function fmt(x,d){ if(!isFinite(x))return "∞"; return x.toLocaleString("zh-Hant",{maximumFractionDigits:d===undefined?2:d,minimumFractionDigits:0}); }
+function fmtSci(x){ if(x===0)return "0"; const e=Math.floor(Math.log10(Math.abs(x))); const m=x/Math.pow(10,e);
+  return m.toFixed(2)+"×10"+sup(e); }
+function sup(n){ const map={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};
+  return String(n).split("").map(ch=>map[ch]||ch).join(""); }
+function fmtTime(s){ if(!isFinite(s))return "∞"; if(s<1)return fmt(s*1000,0)+" 毫秒";
+  if(s<90)return fmt(s,2)+" 秒"; return fmt(s/60,2)+" 分鐘（"+fmt(s,0)+" 秒）"; }
+
+const $=id=>document.getElementById(id);
+function ctxOf(id){ const cv=$(id); if(!cv)return null; try{return cv.getContext("2d");}catch(e){return null;} }
+
+function drawWave(){ const cv=$("wave"),ctx=ctxOf("wave"); if(!cv||!ctx)return;
+  const W=cv.width,H=cv.height,mc=chirpMass(state.m1,state.m2),fEnd=iscoFreq(state.m1,state.m2);
+  const tauEnd=tauFromFreq(mc,fEnd),win=displayWindow(state.m1,state.m2);
+  ctx.clearRect(0,0,W,H); ctx.strokeStyle="#2a3a5f";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(50,H/2);ctx.lineTo(W-15,H/2);ctx.stroke();
+  ctx.fillStyle="#a9b6d8";ctx.font="15px system-ui";
+  ctx.fillText("h（正規化）",8,24);ctx.fillText("距併合 −"+fmt(win,2)+" 秒",55,H-12);ctx.fillText("併合（模型截斷）",W-170,H-12);
+  ctx.strokeStyle="#7dd3fc";ctx.lineWidth=2;ctx.beginPath();
+  const N=1400;
+  for(let i=0;i<=N;i++){ const u=i/N, tau=tauEnd+win*(1-u);
+    const y=strainSample(mc,tau,fEnd);
+    const x=50+u*(W-65), yy=H/2-y*(H/2-28);
+    if(i===0)ctx.moveTo(x,yy);else ctx.lineTo(x,yy); }
+  ctx.stroke();
+  $("waveNote").textContent="顯示併合前 "+fmt(win,2)+" 秒（自約 "+fmt(freqAtTau(mc,tauEnd+win),0)+
+    " Hz 至 ISCO 估計 "+fmt(fEnd,0)+" Hz）；真實訊號在併合時頻率更高，本模型不模擬併合與鈴振。";
+}
+function drawSpec(){ const cv=$("spec"),ctx=ctxOf("spec"); if(!cv||!ctx)return;
+  const W=cv.width,H=cv.height,mc=chirpMass(state.m1,state.m2),fEnd=iscoFreq(state.m1,state.m2);
+  const tauEnd=tauFromFreq(mc,fEnd),win=displayWindow(state.m1,state.m2);
+  const fMin=15,fMax=Math.max(200,fEnd*1.4),lMin=Math.log10(fMin),lMax=Math.log10(fMax);
+  ctx.clearRect(0,0,W,H);
+  // grid + freq labels
+  ctx.font="14px system-ui";
+  [20,50,100,200,500,1000].forEach(f=>{ if(f<fMin||f>fMax)return;
+    const y=H-35-(Math.log10(f)-lMin)/(lMax-lMin)*(H-70);
+    ctx.strokeStyle="#22335a";ctx.beginPath();ctx.moveTo(60,y);ctx.lineTo(W-15,y);ctx.stroke();
+    ctx.fillStyle="#a9b6d8";ctx.fillText(f+" Hz",4,y+5); });
+  ctx.fillStyle="#a9b6d8";ctx.fillText("距併合 −"+fmt(win,2)+" 秒",65,H-10);ctx.fillText("0（併合）",W-90,H-10);
+  // chirp track as glowing dots, brightness ~ amplitude
+  const N=260;
+  for(let i=0;i<=N;i++){ const u=i/N,tau=tauEnd+win*(1-u),f=Math.min(freqAtTau(mc,tau),fEnd);
+    const x=60+u*(W-75), y=H-35-(Math.log10(Math.max(f,fMin))-lMin)/(lMax-lMin)*(H-70);
+    const amp=Math.pow(f/fEnd,2/3), r=3+9*amp;
+    const grad=ctx.createRadialGradient(x,y,0,x,y,r*2.2);
+    grad.addColorStop(0,"rgba(251,191,36,"+(0.25+0.75*amp)+")");
+    grad.addColorStop(1,"rgba(251,191,36,0)");
+    ctx.fillStyle=grad;ctx.beginPath();ctx.arc(x,y,r*2.2,0,7);ctx.fill(); }
+}
+function render(){ const mc=chirpMass(state.m1,state.m2);
+  $("m1Val").textContent=fmt(state.m1,1)+" M☉"; $("m2Val").textContent=fmt(state.m2,1)+" M☉";
+  $("distVal").textContent=fmt(state.distanceMpc,0)+" Mpc";
+  $("playDurVal").textContent=fmt(state.playDur,1)+" 秒";
+  $("rChirp").textContent=fmt(mc,2)+" M☉";
+  $("rTotal").textContent=fmt(totalMass(state.m1,state.m2),1)+" M☉";
+  $("rQ").textContent=fmt(massRatio(state.m1,state.m2),3);
+  $("rIsco").textContent=fmt(iscoFreq(state.m1,state.m2),0)+" Hz";
+  $("rTau20").textContent=fmtTime(tauFromFreq(mc,20));
+  $("rTau30").textContent=fmtTime(tauFromFreq(mc,30));
+  $("rH100").textContent=fmtSci(strainAmp(mc,100,state.distanceMpc));
+  $("rFdot").textContent=fmt(chirpRate(mc,100),1)+" Hz/s";
+  drawWave(); drawSpec();
+}
+function setParams(m1,m2,distMpc){ state.m1=Math.min(100,Math.max(0.5,m1));
+  state.m2=Math.min(100,Math.max(0.5,m2));
+  if(distMpc!==undefined)state.distanceMpc=Math.min(2000,Math.max(1,distMpc));
+  $("m1").value=state.m1;$("m2").value=state.m2;$("dist").value=Math.log10(state.distanceMpc);
+  render(); return state; }
+
+// --- synthesized chirp audio: integrate model frequency over stretched time ---
+function buildChirpSamples(sampleRate,durSec){ const mc=chirpMass(state.m1,state.m2);
+  const fEnd=iscoFreq(state.m1,state.m2),tauEnd=tauFromFreq(mc,fEnd),win=displayWindow(state.m1,state.m2);
+  const n=Math.max(1,Math.floor(sampleRate*durSec)),out=new Float32Array(n);
+  let phase=0; const stretch=win/durSec; // model-seconds per audio-second
+  for(let i=0;i<n;i++){ const u=i/n,tau=tauEnd+win*(1-u);
+    let f=Math.min(freqAtTau(mc,tau),fEnd);
+    const fAudio=Math.min(4000,Math.max(25,f)); // audible clamp (approximation, labelled)
+    phase+=2*Math.PI*fAudio/sampleRate;
+    const env=Math.pow(Math.min(f,fEnd)/fEnd,2/3);
+    const fade=Math.min(1,i/(sampleRate*0.02),(n-i)/(sampleRate*0.05));
+    out[i]=0.85*env*fade*Math.sin(phase); }
+  return out; }
+function stopAudio(){ if(audioSrc){try{audioSrc.stop();}catch(e){} audioSrc=null;}
+  state.playing=false; $("audioStatus").textContent="已停止播放。"; }
+function playAudio(){ const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC){ $("audioStatus").textContent="此瀏覽器不支援 WebAudio，無法播放合成聲音。"; return false; }
+  stopAudio();
+  if(!audioCtx)audioCtx=new AC();
+  if(audioCtx.resume)audioCtx.resume();
+  const sr=audioCtx.sampleRate,samples=buildChirpSamples(sr,state.playDur);
+  const buf=audioCtx.createBuffer(1,samples.length,sr);
+  buf.copyToChannel(samples,0);
+  audioSrc=audioCtx.createBufferSource();audioSrc.buffer=buf;
+  const gain=audioCtx.createGain();gain.gain.value=0.9;
+  audioSrc.connect(gain);gain.connect(audioCtx.destination);
+  audioSrc.onended=()=>{state.playing=false;$("audioStatus").textContent="播放完畢（合成音，經放大與時間拉伸）。";};
+  audioSrc.start();state.playing=true;
+  $("audioStatus").textContent="播放中：模型啁啾拉伸至 "+fmt(state.playDur,1)+" 秒，音高映射自模型頻率（上限 4000 Hz 近似截斷）。";
+  return true; }
+
+$("m1").addEventListener("input",e=>setParams(parseFloat(e.target.value),state.m2));
+$("m2").addEventListener("input",e=>setParams(state.m1,parseFloat(e.target.value)));
+$("dist").addEventListener("input",e=>setParams(state.m1,state.m2,Math.pow(10,parseFloat(e.target.value))));
+$("playDur").addEventListener("input",e=>{state.playDur=parseFloat(e.target.value);render();});
+$("playBtn").addEventListener("click",playAudio);
+$("stopBtn").addEventListener("click",stopAudio);
+document.querySelectorAll(".preset").forEach(b=>b.addEventListener("click",()=>{
+  setParams(parseFloat(b.dataset.m1),parseFloat(b.dataset.m2),parseFloat(b.dataset.d)); }));
+window.addEventListener("resize",render);
+render();
+
+window.__app={state,G,C,MSUN,MPC,chirpMass,totalMass,massRatio,iscoFreq,tauFromFreq,freqAtTau,
+  chirpRate,strainAmp,phaseAtTau,strainSample,displayWindow,fmtSci,fmtTime,setParams,render,
+  buildChirpSamples,playAudio,stopAudio};
+</script>
+</body>
+</html>
