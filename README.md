@@ -2,7 +2,7 @@
 
 雙黑洞／雙中子星旋近（inspiral）的重力波啁啾教學模擬：波形、時頻圖與 WebAudio 合成聲音。
 
-**Live URL:** https://kavalan-whisky.github.io/gravitational-waves/
+**Live URL:** https://whiskyboss.github.io/gravitational-waves/
 
 ## Features
 - 雙天體質量（1–100 M☉）、距離（對數）、播放時長控制；GW150914 類、GW170817 類等預設情境
